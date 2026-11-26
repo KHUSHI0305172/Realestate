@@ -22,10 +22,46 @@ import {
 } from "lucide-react"
 import { contactInfo, whatsappLink } from "@/lib/contact-info"
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.nimbarkrealty.com" // apna real domain daalo
+
 export const metadata: Metadata = {
-  title: "About Us | Nimbark Realty",
+  title: "About Us | Nimbark Realty – Trusted Real Estate in Ahmedabad",
   description:
-    "Nimbark Realty is Ahmedabad's trusted real estate partner offering end-to-end solutions for rental, resale, and owner services with transparency, expertise, and care.",
+    "Nimbark Realty is Ahmedabad's trusted real estate partner for rent, buy, sell and owner services. 1,200+ verified listings, 25+ localities, transparent pricing.",
+  keywords: [
+    "Nimbark Realty",
+    "real estate Ahmedabad",
+    "property for rent in Ahmedabad",
+    "buy property Ahmedabad",
+    "sell property Ahmedabad",
+    "property management Ahmedabad",
+    "real estate agent Ahmedabad",
+    "verified listings Ahmedabad",
+  ],
+  alternates: { canonical: "/about" },
+  openGraph: {
+    type: "website",
+    url: `${siteUrl}/about`,
+    siteName: "Nimbark Realty",
+    locale: "en_IN",
+    title: "About Nimbark Realty | Real Estate in Ahmedabad",
+    description: "End-to-end rental, resale and owner services in Ahmedabad with transparency, expertise and care.",
+    images: [
+      {
+        url: "/about-hero-office.png",
+        width: 1200,
+        height: 630,
+        alt: "Nimbark Realty office in Ahmedabad",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "About Nimbark Realty | Real Estate in Ahmedabad",
+    description: "Ahmedabad's trusted real estate partner for rent, buy, sell and owner services.",
+    images: ["/about-hero-office.png"],
+  },
+  robots: { index: true, follow: true },
 }
 
 const storyHighlights = [
@@ -50,22 +86,86 @@ const trustPoints = [
   "End-to-end assistance for owners and tenants",
 ]
 
+// href: apni site ke actual routes ke hisaab se badal lena
 const services = [
-  { icon: Home, title: "Rent", desc: "Find the perfect home for rent in prime localities." },
-  { icon: Building2, title: "Buy", desc: "Explore residential properties that fit your lifestyle and budget." },
-  { icon: Tag, title: "Sell", desc: "Get the best value for your property with our expert guidance." },
-  { icon: UserCog, title: "Owner Services", desc: "We help you manage, rent, and maintain your property with ease." },
+  { icon: Home, title: "Rent", href: "/rent", desc: "Find the perfect home for rent in prime localities." },
+  { icon: Building2, title: "Buy", href: "/buy", desc: "Explore residential properties that fit your lifestyle and budget." },
+  { icon: Tag, title: "Sell", href: "/sell", desc: "Get the best value for your property with our expert guidance." },
+  {
+    icon: UserCog,
+    title: "Owner Services",
+    href: "/contact",
+    desc: "We help you manage, rent, and maintain your property with ease.",
+  },
 ]
 
+// NOTE: image files ko rename karo (e.g. team-manjeet-nimbark.png) aur yaha path update karo
 const team = [
-  { name: "Manjeet Nimbark", img: "/team-harshil.png" },
-  { name: "Jainam Vaishnav", img: "/team-neha.png" },
-  { name: "Utkarsh Shah", img: "/team-vatsal.png" },
+  { name: "Manjeet Nimbark (Founder)", img: "/team-harshil.png" },
+  { name: "Utkarsh Shah", img: "/team-neha.png" },
+  { name: "Jainam Vaishnav", img: "/team-vatsal.png" },
 ]
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "RealEstateAgent",
+      "@id": `${siteUrl}/#organization`,
+      name: "Nimbark Realty",
+      url: siteUrl,
+      image: `${siteUrl}/about-hero-office.png`,
+      description: "Ahmedabad's trusted real estate partner offering rental, resale and owner services.",
+      telephone: contactInfo.phoneTel,
+      email: contactInfo.email,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Ahmedabad",
+        addressRegion: "Gujarat",
+        addressCountry: "IN",
+      },
+      areaServed: { "@type": "City", name: "Ahmedabad" },
+      openingHoursSpecification: [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+          opens: "09:30",
+          closes: "19:00",
+        },
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: "Sunday",
+          opens: "10:00",
+          closes: "14:00",
+        },
+      ],
+      employee: team.map((m) => ({ "@type": "Person", name: m.name })),
+    },
+    {
+      "@type": "AboutPage",
+      "@id": `${siteUrl}/about#webpage`,
+      url: `${siteUrl}/about`,
+      name: "About Nimbark Realty",
+      isPartOf: { "@id": `${siteUrl}/#organization` },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+        { "@type": "ListItem", position: 2, name: "About Us", item: `${siteUrl}/about` },
+      ],
+    },
+  ],
+}
 
 export default function AboutPage() {
   return (
     <main className="overflow-x-hidden bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
+
       {/* Hero */}
       <section className="relative overflow-hidden">
         {/* Full-bleed banner image on the right, blended into the page background on its left edge */}
@@ -128,8 +228,19 @@ export default function AboutPage() {
               right tenant&mdash;faster and stress-free.
             </p>
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              Whether you&apos;re looking to rent your next home, buy a perfect space, sell your property, or need help
-              managing it&mdash;we&apos;re here to support you at every step.
+              Whether you&apos;re looking to{" "}
+              <Link href="/rent" className="font-medium text-accent hover:underline">
+                rent your next home
+              </Link>
+              ,{" "}
+              <Link href="/buy" className="font-medium text-accent hover:underline">
+                buy a perfect space
+              </Link>
+              ,{" "}
+              <Link href="/sell" className="font-medium text-accent hover:underline">
+                sell your property
+              </Link>
+              , or need help managing it&mdash;we&apos;re here to support you at every step.
             </p>
             <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-5 sm:mt-8 sm:grid-cols-4 sm:gap-y-6">
               {storyHighlights.map((item, i) => (
@@ -220,7 +331,11 @@ export default function AboutPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Our Services</p>
             <div className="mt-5 grid flex-1 auto-rows-fr gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4">
               {services.map((svc) => (
-                <div key={svc.title} className="flex items-start gap-3 rounded-xl bg-card p-4">
+                <Link
+                  key={svc.title}
+                  href={svc.href}
+                  className="flex items-start gap-3 rounded-xl bg-card p-4 transition-shadow hover:shadow-md"
+                >
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-accent">
                     <svc.icon className="h-5 w-5" strokeWidth={1.75} />
                   </div>
@@ -228,7 +343,7 @@ export default function AboutPage() {
                     <h3 className="text-sm font-bold text-foreground">{svc.title}</h3>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{svc.desc}</p>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </div>

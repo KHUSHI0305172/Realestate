@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { MapPin, BedDouble, Bath, Maximize, ArrowRight } from "lucide-react"
+import { useSearchParams, useRouter } from "next/navigation"
+import { MapPin, BedDouble, Bath, Maximize, ArrowRight, SearchX } from "lucide-react"
 import { collection, getDocs } from "firebase/firestore"
 import { db } from "@/lib/firebase"
 import { properties } from "@/lib/properties"
@@ -160,7 +161,85 @@ function normalize(id: string, d: Record<string, any>): Property {
 }
 
 /* ------------------------------------------------------------------ */
-/*  UI - unchanged                                                     */
+/*  Filters (Hero search bar -> URL -> here)                           */
+/* ------------------------------------------------------------------ */
+
+type Filters = {
+  for: string
+  type: string
+  bhk: string
+  location: string
+  budget: string
+}
+
+const slugify = (name: string) =>
+  name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")
+
+const TYPE_PATTERNS: Record<string, RegExp> = {
+  flat: /\b(flat|apartment)s?\b/i,
+  rowhouse: /\brow[\s-]?house(s)?\b/i,
+  pg: /\b(pg|paying[\s-]?guest)\b/i,
+  office: /\boffice(s)?\b/i,
+  shop: /\bshop(s)?\b/i,
+}
+
+function matchesType(d: Record<string, any>, type: string): boolean {
+  const pattern = TYPE_PATTERNS[type]
+  if (!pattern) return true
+  const text = [d.propertyType, d.type, d.category, d.propertyCategory, d.subType, d.title]
+    .filter((v) => typeof v === "string")
+    .join(" ")
+  return pattern.test(text)
+}
+
+function getBhk(d: Record<string, any>): number | undefined {
+  for (const k of ["bhk", "beds", "bedrooms", "bedroom", "bed", "configuration"]) {
+    const v = d[k]
+    if (v === undefined || v === null || v === "") continue
+    const m = String(v).match(/\d+/)
+    if (m) return Number(m[0])
+  }
+  const m = String(d.title ?? "").match(/(\d+)\s*bhk/i)
+  return m ? Number(m[1]) : undefined
+}
+
+function matchesBhk(d: Record<string, any>, bhk: string): boolean {
+  const wanted = Number((bhk.match(/\d+/) ?? [])[0])
+  if (!wanted) return true
+  return getBhk(d) === wanted
+}
+
+function matchesLocation(d: Record<string, any>, location: string): boolean {
+  const text = slugify(String(d.location ?? d.locality ?? d.area ?? ""))
+  return text.includes(location)
+}
+
+function getPrice(d: Record<string, any>): number | undefined {
+  const raw = d.price ?? d.budget
+  if (typeof raw === "number") return raw
+  const digits = String(raw ?? "").replace(/[^\d]/g, "")
+  return digits ? Number(digits) : undefined
+}
+
+function matchesBudget(d: Record<string, any>, budget: string): boolean {
+  const price = getPrice(d)
+  if (price === undefined) return false
+  if (budget.endsWith("+")) return price >= Number(budget.slice(0, -1))
+  return price <= Number(budget)
+}
+
+function matchesFilters(d: Record<string, any>, f: Filters): boolean {
+  if (f.for === "buy" && !isSaleDoc(d)) return false
+  if (f.for === "rent" && isSaleDoc(d)) return false
+  if (f.type && !matchesType(d, f.type)) return false
+  if (f.bhk && !matchesBhk(d, f.bhk)) return false
+  if (f.location && !matchesLocation(d, f.location)) return false
+  if (f.budget && !matchesBudget(d, f.budget)) return false
+  return true
+}
+
+/* ------------------------------------------------------------------ */
+/*  UI                                                                 */
 /* ------------------------------------------------------------------ */
 
 function PropertyCard({ p }: { p: Property }) {
@@ -219,8 +298,34 @@ function PropertyCard({ p }: { p: Property }) {
   )
 }
 
+// Refresh ni check fakat ek vaar (full page load par) thay e mate
+let reloadHandled = false
+
+type Row = { id: string; data: Record<string, any> }
+
 export function FeaturedProperties() {
-  const [featured, setFeatured] = useState<Property[]>([])
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const [rows, setRows] = useState<Row[]>([])
+  const [fallback, setFallback] = useState<Property[] | null>(null)
+  const [loaded, setLoaded] = useState(false)
+
+  // Page refresh (F5 / reload) thay to search filter hatavi do
+  useEffect(() => {
+    if (reloadHandled) return
+    reloadHandled = true
+
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined
+    if (nav?.type === "reload" && window.location.search) {
+      router.replace("/", { scroll: false })
+    }
+  }, [router])
+
+  const filterFor = searchParams.get("for") ?? ""
+  const filterType = searchParams.get("type") ?? ""
+  const filterBhk = searchParams.get("bhk") ?? ""
+  const filterLocation = searchParams.get("location") ?? ""
+  const filterBudget = searchParams.get("budget") ?? ""
 
   useEffect(() => {
     let cancelled = false
@@ -232,19 +337,22 @@ export function FeaturedProperties() {
         )
         const snap = await Promise.race([getDocs(collection(db, "properties")), timeout])
 
-        const rows = snap.docs
+        const visible = snap.docs
           .map((doc) => ({ id: doc.id, data: doc.data() as Record<string, any> }))
           .filter(({ data }) => isVisibleToUsers(data))
           .sort((a, b) => (b.data.createdAt?.toMillis?.() ?? 0) - (a.data.createdAt?.toMillis?.() ?? 0))
 
-        console.log(`Featured: ${snap.size} docs, ${rows.length} visible`)
+        console.log(`Featured: ${snap.size} docs, ${visible.length} visible`)
 
         if (cancelled) return
-        const mixed = pickMix(rows).map(({ id, data }) => normalize(id, data))
-        setFeatured(mixed.length === 0 && SHOW_STATIC_WHEN_EMPTY ? properties.slice(0, 3) : mixed)
+        setRows(visible)
+        setLoaded(true)
       } catch (err) {
         console.error("Could not load properties from Firebase", err)
-        if (!cancelled) setFeatured(properties.slice(0, 3))
+        if (!cancelled) {
+          setFallback(properties.slice(0, 3))
+          setLoaded(true)
+        }
       }
     }
 
@@ -253,6 +361,26 @@ export function FeaturedProperties() {
       cancelled = true
     }
   }, [])
+
+  const featured: Property[] = useMemo(() => {
+    if (fallback) return fallback
+
+    const filters: Filters = {
+      for: filterFor,
+      type: filterType,
+      bhk: filterBhk,
+      location: filterLocation,
+      budget: filterBudget,
+    }
+    const isFiltering = Boolean(filterFor || filterType || filterBhk || filterLocation || filterBudget)
+
+    if (isFiltering) {
+      return rows.filter(({ data }) => matchesFilters(data, filters)).map(({ id, data }) => normalize(id, data))
+    }
+
+    const mixed = pickMix(rows).map(({ id, data }) => normalize(id, data))
+    return mixed.length === 0 && SHOW_STATIC_WHEN_EMPTY ? properties.slice(0, 3) : mixed
+  }, [rows, fallback, filterFor, filterType, filterBhk, filterLocation, filterBudget])
 
   return (
     <section id="properties" className="px-8 py-16 lg:px-16">
@@ -270,11 +398,30 @@ export function FeaturedProperties() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {featured.map((p) => (
-          <PropertyCard key={p.slug} p={p} />
-        ))}
-      </div>
+      {loaded && featured.length === 0 ? (
+        <div className="mt-8 flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-[#F4EFE8] px-6 py-14 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary">
+            <SearchX className="h-6 w-6 text-accent" />
+          </span>
+          <h3 className="mt-5 text-lg font-bold text-foreground">No result found</h3>
+          <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+            No properties match your search. Try changing the filters.
+          </p>
+          <Link
+            href="/#properties"
+            scroll={false}
+            className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            Clear Filters
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {featured.map((p) => (
+            <PropertyCard key={p.slug} p={p} />
+          ))}
+        </div>
+      )}
     </section>
   )
 }

@@ -13,6 +13,7 @@ import {
   Sofa,
   Users,
   Search,
+  SearchX,
   RotateCcw,
   ChevronDown,
   BedDouble,
@@ -123,14 +124,26 @@ function Dropdown({
 /*  Options                                                            */
 /* ------------------------------------------------------------------ */
 
+const areaNames = [
+  "Ambawadi", "Ambli", "Asarwa", "Bapunagar", "Bhat", "Bodakdev", "Bopal", "CG Road",
+  "Chandkheda", "Chandlodia", "Changodar", "Chharodi", "Drive-In Road", "Ellisbridge",
+  "Ghatlodia", "Ghuma", "Gota", "Gurukul", "Hansol", "Iscon", "Isanpur", "Jagatpur",
+  "Jodhpur", "Juhapura", "Kalupur", "Kathwada", "Khokhra", "Koteshwar", "Krishnanagar",
+  "Lambha", "Law Garden", "Makarba", "Maninagar", "Memnagar", "Motera", "Naranpura",
+  "Naroda", "Nava Vadaj", "Navrangpura", "New Ranip", "New Maninagar", "Nikol",
+  "Nirnay Nagar", "Odhav", "Ognaj", "Paldi", "Prahlad Nagar", "Rakhial", "Ranip",
+  "Sabarmati", "Sanand", "Saraspur", "Sarkhej", "Satellite", "Science City", "SG Highway",
+  "Shahibaug", "Shela", "Shilaj", "Sola", "South Bopal", "Thaltej", "Thakkarbapa Nagar",
+  "Tragad", "Usmanpura", "Vadaj", "Vaishno Devi", "Vasna", "Vastral", "Vastrapur",
+  "Vatva", "Vejalpur", "Zundal",
+]
+
 const locationOptions: SearchOption[] = [
   { label: "Ahmedabad", value: "ahmedabad" },
-  { label: "Prahlad Nagar", value: "prahlad-nagar" },
-  { label: "Gota", value: "gota" },
-  { label: "Shela", value: "shela" },
-  { label: "South Bopal", value: "south-bopal" },
-  { label: "Shilaj", value: "shilaj" },
-  { label: "Thaltej", value: "thaltej" },
+  ...areaNames.map((name) => ({
+    label: name,
+    value: name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""),
+  })),
 ]
 
 const budgetOptions: SearchOption[] = [
@@ -143,16 +156,19 @@ const budgetOptions: SearchOption[] = [
 
 const propertyTypeOptions: SearchOption[] = [
   { label: "All Types", value: "" },
-  { label: "1 BHK", value: "1bhk" },
-  { label: "2 BHK", value: "2bhk" },
-  { label: "3 BHK", value: "3bhk" },
-  { label: "4 BHK", value: "4bhk" },
-    { label: "5 BHK", value: "5bhk" },
-  { label: "6 BHK", value: "6bhk" },
-    { label: "Office", value: "Office" },
-  { label: "Shop", value: "Shop" },
-    { label: "PG", value: "pg" },
+  { label: "Flat", value: "flat" },
+  { label: "Rowhouse", value: "rowhouse" },
+  { label: "PG", value: "pg" },
+]
 
+const bhkOptions: SearchOption[] = [
+  { label: "Any BHK", value: "" },
+  { label: "1 BHK", value: "1" },
+  { label: "2 BHK", value: "2" },
+  { label: "3 BHK", value: "3" },
+  { label: "4 BHK", value: "4" },
+  { label: "5 BHK", value: "5" },
+  { label: "6 BHK", value: "6" },
 ]
 
 const furnishingOptions: SearchOption[] = [
@@ -166,6 +182,7 @@ const tenantOptions: SearchOption[] = [
   { label: "Any", value: "" },
   { label: "Family", value: "family" },
   { label: "Bachelor", value: "bachelor" },
+  { label: "Family & Bachelor", value: "both" },
   { label: "Company", value: "company" },
 ]
 
@@ -206,6 +223,7 @@ type Listing = {
   baths: number
   area: number
   propertyType: string
+  bhk: string
   furnishing: string
   tenant: string
   createdAt: number
@@ -315,6 +333,32 @@ function normalizeFurnishing(v: unknown): string {
   return ""
 }
 
+// ---- Tenant matching (Family / Bachelor / Family & Bachelor / Company) ----
+// `tenant` is the lowercase text saved on the listing, e.g. "family", "bachelor",
+// "family & bachelor", "family, bachelor", "any".
+function matchesTenant(tenant: string, selected: string): boolean {
+  if (!selected) return true
+  if (!tenant) return true // listing has no preference saved -> keep it visible
+
+  const openToAll = /\b(any|all|both|everyone)\b/.test(tenant)
+  const hasFamily = tenant.includes("family")
+  const hasBachelor = tenant.includes("bachelor")
+  const hasCompany = tenant.includes("company")
+
+  switch (selected) {
+    case "family":
+      return openToAll || hasFamily
+    case "bachelor":
+      return openToAll || hasBachelor
+    case "both":
+      return openToAll || (hasFamily && hasBachelor)
+    case "company":
+      return openToAll || hasCompany
+    default:
+      return tenant === selected
+  }
+}
+
 /* ---------- Image finder: finds an image whatever the field name is ---------- */
 
 const IMG_EXT = /\.(png|jpe?g|webp|avif|gif|svg)(\?|#|$)/i
@@ -375,7 +419,27 @@ function findImage(d: Record<string, any>): string {
 function normalizeListing(id: string, d: Record<string, any>): Listing {
   const loc = String(d.location || d.locality || "")
   const titleText = String(d.title ?? "")
-  const bhk = String(pick(d, ["propertyType", "type", "bhk"]) ?? titleText).match(/(\d)\s*bhk/i)?.[1]
+
+  // ---- Category: Flat / Rowhouse / PG (Office & Shop kept for old data) ----
+  const typeText = `${String(pick(d, ["propertyType", "propertyCategory", "category", "type"]) ?? "")} ${titleText}`
+  const category = /row\s*-?\s*house/i.test(typeText)
+    ? "rowhouse"
+    : /\bpg\b|paying guest/i.test(typeText)
+      ? "pg"
+      : /\boffice\b/i.test(typeText)
+        ? "office"
+        : /\bshop\b/i.test(typeText)
+          ? "shop"
+          : "flat"
+
+  // ---- BHK: from "bhk" field first, then from text like "3 BHK" ----
+  const bhkFromField = String(pick(d, ["bhk"]) ?? "").match(/\d/)?.[0]
+  const bhkFromText = `${String(pick(d, ["propertyType", "type", "bhk"]) ?? "")} ${titleText}`.match(/(\d)\s*bhk/i)?.[1]
+  const bhkValue = bhkFromField ?? bhkFromText ?? ""
+
+  // tenant can be a string or an array like ["Family", "Bachelor"]
+  const rawTenant = d.tenant ?? d.tenantPreference ?? ""
+  const tenantText = (Array.isArray(rawTenant) ? rawTenant.join(" & ") : String(rawTenant)).toLowerCase()
 
   return {
     id,
@@ -385,14 +449,15 @@ function normalizeListing(id: string, d: Record<string, any>): Listing {
     location: loc,
     locationKey: slugify(loc),
     price: toNumber(d.price ?? d.budget),
-    beds: toNumber(pick(d, ["beds", "bedrooms", "bedroom", "bed", "bhk"])) || Number(bhk) || 0,
+    beds: toNumber(pick(d, ["beds", "bedrooms", "bedroom", "bed", "bhk"])) || Number(bhkValue) || 0,
     baths: toNumber(pick(d, ["baths", "bathrooms", "bathroom", "bath"])),
     area: toNumber(
       pick(d, ["area", "areaSqft", "areaSqFt", "sqft", "sqFt", "squareFeet", "squareFt", "sqfeet", "builtUpArea", "carpetArea"])
     ),
-    propertyType: bhk ? `${bhk}bhk` : "",
+    propertyType: category,
+    bhk: bhkValue,
     furnishing: normalizeFurnishing(pick(d, ["furnishing", "furnished", "furnishingStatus", "furnishType"])),
-    tenant: String(d.tenant ?? d.tenantPreference ?? "").toLowerCase(),
+    tenant: tenantText,
     createdAt: d.createdAt?.toMillis?.() ?? 0,
   }
 }
@@ -439,6 +504,7 @@ const defaultFilters = {
   location: "ahmedabad",
   budget: "",
   propertyType: "",
+  bhk: "",
   furnishing: "",
   tenant: "",
 }
@@ -449,12 +515,12 @@ export function RentView() {
   const [listings, setListings] = useState<Listing[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [debug, setDebug] = useState<string[]>([])
 
   const [sort, setSort] = useState<SortKey>("latest")
   const [location, setLocation] = useState(defaultFilters.location)
   const [budget, setBudget] = useState(defaultFilters.budget)
   const [propertyType, setPropertyType] = useState(defaultFilters.propertyType)
+  const [bhk, setBhk] = useState(defaultFilters.bhk)
   const [furnishing, setFurnishing] = useState(defaultFilters.furnishing)
   const [tenant, setTenant] = useState(defaultFilters.tenant)
   const [applied, setApplied] = useState(defaultFilters)
@@ -477,35 +543,6 @@ export function RentView() {
           .filter(({ d }) => isVisibleToUsers(d) && isRentDoc(d))
           .map(({ id, d }) => normalizeListing(id, d))
 
-        console.table(
-          all.map(({ id, d }) => ({
-            id,
-            title: d.title,
-            visible: isVisibleToUsers(d),
-            rent: isRentDoc(d),
-            status: d.status,
-            booleanFields: Object.entries(d)
-              .filter(([, v]) => typeof v === "boolean")
-              .map(([k, v]) => `${k}=${v}`)
-              .join(", "),
-          }))
-        )
-        console.log(`[rent] Firestore total: ${all.length}, visible + sale: ${rows.length}`)
-        console.log("[rent] sample doc:", all[0]?.d)
-        console.log("[rent] sample image:", rows[0]?.image)
-        if (!cancelled) {
-          setDebug([
-            `Collections read: ${PROPERTY_COLLECTIONS.map((n, i) => `${n}=${snaps[i] ? snaps[i]!.size : "error"}`).join(", ")}`,
-            `Fields of first doc: ${all[0] ? Object.keys(all[0].d).join(", ") : "-"}`,
-            ...all.map(({ id, d }) => {
-              const flags = Object.entries(d)
-                .filter(([, v]) => typeof v === "boolean")
-                .map(([k, v]) => `${k}=${v}`)
-                .join(", ")
-              return `${d.title ?? id} | visible=${isVisibleToUsers(d)} | rent=${isRentDoc(d)} | ${flags}`
-            }),
-          ])
-        }
         if (!cancelled) setListings(rows)
       } catch (e: any) {
         console.error("Failed to load properties", e)
@@ -524,10 +561,17 @@ export function RentView() {
   const visible = useMemo(() => {
     const list = listings.filter((r) => {
       if (applied.location && applied.location !== "ahmedabad" && !r.locationKey.includes(applied.location)) return false
-      if (applied.budget && r.price > Number(applied.budget)) return false
+      if (applied.budget) {
+        if (applied.budget.endsWith("+")) {
+          if (r.price < Number(applied.budget.replace("+", ""))) return false
+        } else if (r.price > Number(applied.budget)) {
+          return false
+        }
+      }
       if (applied.propertyType && r.propertyType !== applied.propertyType) return false
+      if (applied.bhk && r.bhk !== applied.bhk) return false
       if (applied.furnishing && r.furnishing !== applied.furnishing) return false
-      if (applied.tenant && r.tenant && r.tenant !== applied.tenant) return false
+      if (!matchesTenant(r.tenant, applied.tenant)) return false
       return true
     })
     switch (sort) {
@@ -550,13 +594,14 @@ export function RentView() {
   }, [applied, sort])
 
   function applyFilters() {
-    setApplied({ location, budget, propertyType, furnishing, tenant })
+    setApplied({ location, budget, propertyType, bhk, furnishing, tenant })
   }
 
   function clearFilters() {
     setLocation(defaultFilters.location)
     setBudget(defaultFilters.budget)
     setPropertyType(defaultFilters.propertyType)
+    setBhk(defaultFilters.bhk)
     setFurnishing(defaultFilters.furnishing)
     setTenant(defaultFilters.tenant)
     setApplied(defaultFilters)
@@ -594,10 +639,11 @@ export function RentView() {
       <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-10">
         {/* Filter bar */}
         <section className="mt-6 rounded-2xl border border-border bg-[#F4EFE8] p-4 sm:p-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-6">
             <Dropdown icon={<MapPin className="h-4 w-4" />} label="Location" value={location} onChange={setLocation} options={locationOptions} />
             <Dropdown icon={<Wallet className="h-4 w-4" />} label="Budget (Monthly)" value={budget} onChange={setBudget} options={budgetOptions} />
             <Dropdown icon={<Building2 className="h-4 w-4" />} label="Property Type" value={propertyType} onChange={setPropertyType} options={propertyTypeOptions} />
+            <Dropdown icon={<BedDouble className="h-4 w-4" />} label="BHK" value={bhk} onChange={setBhk} options={bhkOptions} />
             <Dropdown icon={<Sofa className="h-4 w-4" />} label="Furnishing" value={furnishing} onChange={setFurnishing} options={furnishingOptions} />
             <Dropdown icon={<Users className="h-4 w-4" />} label="Tenant Preference" value={tenant} onChange={setTenant} options={tenantOptions} />
           </div>
@@ -671,15 +717,21 @@ export function RentView() {
         ) : error ? (
           <p className="mt-10 text-center text-sm text-muted-foreground">{error}</p>
         ) : visible.length === 0 ? (
-          <div>
-            <p className="mt-10 text-center text-sm text-muted-foreground">
-              No properties found. Try changing your filters.
+          <div className="mt-8 flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-[#F4EFE8] px-6 py-14 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary">
+              <SearchX className="h-6 w-6 text-accent" />
+            </span>
+            <h3 className="mt-5 text-lg font-bold text-foreground">No result found</h3>
+            <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+              No properties match your search. Try changing the filters.
             </p>
-            {debug.length > 0 && (
-              <pre className="mx-auto mt-6 max-w-4xl overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-white/60 p-4 text-left text-xs text-muted-foreground">
-                {"DEBUG (temporary)\n" + debug.join("\n")}
-              </pre>
-            )}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              Clear Filters
+            </button>
           </div>
         ) : (
           <section className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">

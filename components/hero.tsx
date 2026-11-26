@@ -8,6 +8,7 @@ import { Building2, User, ChevronDown, Home, Layers, MapPin, Wallet, Search, Che
 import {
   lookingForOptions,
   propertyTypeOptions,
+  bhkOptions,
   locationOptions,
   rentBudgetOptions,
   buyBudgetOptions,
@@ -102,6 +103,7 @@ export function Hero() {
   const router = useRouter()
   const [lookingFor, setLookingFor] = useState("rent")
   const [propertyType, setPropertyType] = useState("")
+  const [bhk, setBhk] = useState("")
   const [location, setLocation] = useState("")
   const [budget, setBudget] = useState("")
 
@@ -114,11 +116,12 @@ export function Hero() {
 
   function handleSearch() {
     const params = new URLSearchParams()
+    params.set("for", lookingFor)
     if (propertyType) params.set("type", propertyType)
+    if (bhk) params.set("bhk", bhk)
     if (location) params.set("location", location)
     if (budget) params.set("budget", budget)
-    const query = params.toString()
-    router.push(`/${lookingFor}${query ? `?${query}` : ""}`)
+    router.push(`/?${params.toString()}#properties`)
   }
 
   return (
@@ -200,6 +203,13 @@ export function Hero() {
             value={propertyType}
             onChange={setPropertyType}
             options={propertyTypeOptions}
+          />
+          <Dropdown
+            icon={<Building2 className="h-4 w-4" />}
+            label="BHK"
+            value={bhk}
+            onChange={setBhk}
+            options={bhkOptions}
           />
           <Dropdown
             icon={<MapPin className="h-4 w-4" />}

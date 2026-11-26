@@ -155,8 +155,8 @@ export function ListPropertyForm() {
                   { value: "2bhk", label: "2 BHK" },
                   { value: "3bhk", label: "3 BHK" },
                   { value: "4bhk", label: "4 BHK" },
-                  { value: "office", label: "Office" },
-                  { value: "shop", label: "Shop" },
+                  { value: "Flat,", label: "Flat," },
+                  { value: "Rowhouse", label: "Rowhouse" },
                   { value: "pg", label: "PG" },
                 ]}
               />

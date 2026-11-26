@@ -7,13 +7,19 @@ export const lookingForOptions: SearchOption[] = [
 
 export const propertyTypeOptions: SearchOption[] = [
   { label: "All Types", value: "" },
+  { label: "Flat", value: "flat" },
+  { label: "Rowhouse", value: "rowhouse" },
+  { label: "PG", value: "pg" },
+ 
+]
+
+export const bhkOptions: SearchOption[] = [
+  { label: "Any BHK", value: "" },
+   { label: "1 RK", value: "1rk" },
   { label: "1 BHK", value: "1bhk" },
   { label: "2 BHK", value: "2bhk" },
   { label: "3 BHK", value: "3bhk" },
   { label: "4 BHK", value: "4bhk" },
-  { label: "Office", value: "office" },
-  { label: "Shop", value: "shop" },
-  { label: "PG", value: "pg" },
 ]
 
 // "South Bopal" -> "south-bopal" (same slug style as before)
