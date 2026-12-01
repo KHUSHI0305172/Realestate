@@ -583,8 +583,9 @@ export function BuyView() {
     <main className="min-h-screen bg-[#F4EFE8]">
       {/* Hero */}
       <section className="w-full overflow-hidden rounded-2xl bg-primary text-primary-foreground">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-3 py-6 sm:gap-8 sm:px-6 sm:py-10 lg:px-8 lg:py-16">
-          <div className="max-w-2xl flex-1 lg:-translate-x-20">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-4 py-6 sm:gap-8 sm:px-8 sm:py-10 lg:px-12 lg:py-16">
+          {/* FIX: removed lg:-translate-x-20 (it pushed the text outside the left edge) */}
+          <div className="max-w-2xl flex-1 2xl:-translate-x-12">
             <span className="inline-block rounded-full bg-accent px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-accent-foreground">
               Buy
             </span>
@@ -598,10 +599,11 @@ export function BuyView() {
             </p>
           </div>
           <div className="flex w-[34%] shrink-0 items-center justify-center sm:w-[38%] md:flex-1 md:items-center md:justify-center">
+            {/* FIX: smaller scale on lg, big translate/scale only from xl */}
             <img
               src="/nimbark-logo-mark.png"
               alt="Nimbark Realty logo"
-              className="h-28 w-full max-w-full scale-[1.5] object-contain sm:h-40 sm:scale-100 lg:mb-8 lg:h-80 lg:max-w-lg lg:translate-x-28 lg:scale-[1.4]"
+              className="h-28 w-full max-w-full scale-[1.5] object-contain sm:h-40 sm:scale-100 lg:mb-8 lg:h-80 lg:max-w-lg lg:scale-[1.2] xl:translate-x-16 xl:scale-[1.4]"
             />
           </div>
         </div>
