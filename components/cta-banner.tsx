@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { Home, ArrowRight } from "lucide-react"
 
 export function CtaBanner() {
@@ -18,13 +17,15 @@ export function CtaBanner() {
             </p>
           </div>
         </div>
-        <Link
-          href="/contact#list-property"
+        <a
+          href="https://userform-izlj.vercel.app/"
+          target="_blank"
+          rel="noopener noreferrer"
           className="inline-flex shrink-0 items-center gap-2 rounded-md bg-accent px-6 py-3.5 text-sm font-semibold text-primary transition-opacity hover:opacity-90"
         >
           List Your Property
           <ArrowRight className="h-4 w-4" />
-        </Link>
+        </a>
       </div>
     </section>
   )
